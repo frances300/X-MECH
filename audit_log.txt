@@ -1,0 +1,14 @@
+configuration  accuracy_pct  macro_f1_present_pct  balanced_accuracy_present_pct  delta_pp        p
+        acc18     84.300126             82.071788                      82.024162  1.491095 0.843750
+     acc_hr20     84.592695             82.265010                      82.515956  1.783664 0.843750
+   acc_temp24     81.044278             78.211531                      79.189784 -1.764753 0.195312
+       full26     82.809031             80.321320                      80.884198  0.000000      NaN
+RF vs SVM accuracy p: 0.546875
+Rank stability: 0.6400498680395137
+             group  n_features  mean_drop_pp  sd_between_subjects_pp  positive_subjects
+Ankle acceleration           6     36.169231                5.102143                  8
+ Hand acceleration           6     25.619768                4.854556                  8
+Chest acceleration           6     20.400694                5.835627                  8
+       Temperature           6      8.264715                4.815173                  7
+        Heart rate           2      7.701726                2.894100                  8
+Archived numerical consistency checks passed; no model training performed by audit.
