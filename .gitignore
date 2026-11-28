@@ -1,4 +1,5 @@
 data/*.csv
+!data/XMECH_9658_window_features.csv
 work/
 __pycache__/
 .venv/

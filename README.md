@@ -18,7 +18,7 @@ python run.py audit
 python run.py coverage
 ```
 
-The audit uses archived results only. The coverage and training commands require the exact input CSV in `data/` (see data/README.md). The private author handoff contains it; the public-upload archive does not. Confirm redistribution permission and arrange reviewer access before publication.
+The audit uses archived results only. The coverage and training commands require the exact input CSV in `data/` (see data/README.md). The exact derived feature CSV is included in this repository. See data/LICENSE.md for attribution and licensing. Reviewer access must be arranged before submission.
 
 ## Independent training
 ```sh
@@ -39,6 +39,6 @@ Omit `--subject` to train all eight folds; use `--subject 1` for a single fold. 
 Archived audit and coverage executed successfully. One independent SVM fold and one independent RF500 full-feature fold (subject 1) were retrained and matched the archived three primary metrics exactly. See audit_log.txt and smoke_test.txt. All remaining fits and the raw preprocessing have not been independently rerun during packaging. The raw recordings are not included. No clinical, latency, power or network measurements are claimed.
 
 ## Data source and rights
-A. Reiss, PAMAP2 Physical Activity Monitoring, UCI Machine Learning Repository, 2012. https://doi.org/10.24432/C5NW2H . Confirm applicable dataset and derived-data redistribution terms before uploading. No software license is assigned without author authorization. Obtain coauthor approval before public release. Do not upload the private archive itself to a public repository.
+A. Reiss, PAMAP2 Physical Activity Monitoring, UCI Machine Learning Repository, 2012. https://doi.org/10.24432/C5NW2H . The included derived feature dataset is designated CC BY 4.0; see data/LICENSE.md for attribution and modifications. Original X-MECH software is designated MIT (see LICENSE), subject to the rights of its copyright holders. Third-party materials retain their respective licenses. Obtain all necessary approvals before public release. Do not upload the private archive itself.
 
 Run `python plot_ablation.py` to regenerate a participant-level ablation figure from archived fold results. This is a reproducible companion plot, not a guarantee of pixel-identical manuscript artwork.
