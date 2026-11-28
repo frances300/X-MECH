@@ -1,7 +1,7 @@
 # X-MECH — reproducibility companion
 
 Franka Anyama Undie, Victor Agorye Undie, Akomaye Jeremiah Ikwen, Michelle Uke Eraye.
-Companion to the scientifically manuscript, *X-MECH: Compact Multimodal Wearable Representations for Participant-Independent Activity Recognition and Explainability Assessment*.
+Companion to the manuscript, *X-MECH: Compact Multimodal Wearable Representations for Participant-Independent Activity Recognition and Explainability Assessment*.
 
 ## Scope
 Retrospective PAMAP2 feature-table experiments: 9,658 windows, 9 participants; primary analysis 9,627 windows from participants 1–8, 12 activities, 26 features. Participant 9 is excluded. The input uses activity-label-informed segmentation and noncausal interpolation. This is not a raw-data or live-streaming reproduction. The recovered R excerpt is incomplete and is provided as historical provenance, not runnable preprocessing. The alternative feature table of uncertain provenance is deliberately excluded.
