@@ -1,0 +1,367 @@
+Historical excerpt, not a standalone executable. Initial column mapping and protocol_path missing.
+# The 12 PAMAP2 protocol activities used in X-MECH
+valid_activities <- c(1, 2, 3, 4, 5, 6, 7, 12, 13, 16, 17, 24)
+# Remove unlabeled/transient activity 0
+s101 <- subject101_x[
+subject101_x$activity_id %in% valid_activities,
+]
+dim(s101)
+table(s101$activity_id)
+# Identify a new run when:
+# 1. activity changes, OR
+# 2. the timestamp gap is larger than normal sampling interval
+s101$new_run <- c(
+TRUE,
+diff(s101$activity_id) != 0 |
+diff(s101$timestamp) > 0.02
+)
+s101$run_id <- cumsum(s101$new_run)
+table(s101$activity_id, s101$run_id)
+run_summary <- aggregate(
+timestamp ~ run_id + activity_id,
+data = s101,
+FUN = length
+)
+names(run_summary)[3] <- "n_rows"
+run_summary
+aggregate(
+timestamp ~ activity_id,
+data = s101,
+FUN = function(x) c(
+start = min(x),
+end = max(x),
+mean = mean(x)
+)
+)
+if (!requireNamespace("zoo", quietly = TRUE)) {
+install.packages("zoo")
+}
+library(zoo)
+sensor_cols <- c(
+"heart_rate",
+"hand_temp", "hand_acc_x", "hand_acc_y", "hand_acc_z",
+"chest_temp", "chest_acc_x", "chest_acc_y", "chest_acc_z",
+"ankle_temp", "ankle_acc_x", "ankle_acc_y", "ankle_acc_z"
+)
+interpolate_run <- function(df) {
+for (v in sensor_cols) {
+df[[v]] <- zoo::na.approx(
+df[[v]],
+x = df$timestamp,
+na.rm = FALSE
+)
+# Fill any remaining values at the beginning/end
+df[[v]] <- zoo::na.locf(df[[v]], na.rm = FALSE)
+df[[v]] <- zoo::na.locf(df[[v]], fromLast = TRUE, na.rm = FALSE)
+}
+df
+}
+s101_interp <- do.call(
+rbind,
+lapply(split(s101, s101$run_id), interpolate_run)
+)
+rownames(s101_interp) <- NULL
+colSums(is.na(s101_interp[, sensor_cols]))
+window_counts <- aggregate(
+timestamp ~ run_id + activity_id,
+data = s101_interp,
+FUN = length
+)
+names(window_counts)[3] <- "n_rows"
+window_counts$n_windows <- floor(window_counts$n_rows / 200)
+window_counts
+sum(window_counts$n_windows)
+process_subject <- function(subject_num) {
+file_name <- sprintf("subject10%d.dat", subject_num)
+raw <- read.table(
+file.path(protocol_path, file_name),
+header = FALSE,
+na.strings = "NaN"
+)
+# Retain timestamp, activity ID and the 13 X-MECH sensor channels
+dat <- raw[, xmech_cols]
+names(dat) <- names(xmech_cols)
+# Retain the 12 protocol activities
+dat <- dat[
+dat$activity_id %in% valid_activities,
+]
+# Identify continuous activity runs
+dat$new_run <- c(
+TRUE,
+diff(dat$activity_id) != 0 |
+diff(dat$timestamp) > 0.02
+)
+dat$run_id <- cumsum(dat$new_run)
+# Interpolate separately within each run
+dat_interp <- do.call(
+rbind,
+lapply(split(dat, dat$run_id), interpolate_run)
+)
+rownames(dat_interp) <- NULL
+# Count complete 200-record windows
+counts <- aggregate(
+timestamp ~ run_id + activity_id,
+data = dat_interp,
+FUN = length
+)
+names(counts)[3] <- "n_rows"
+counts$n_windows <- floor(counts$n_rows / 200)
+data.frame(
+subject = subject_num,
+windows = sum(counts$n_windows)
+)
+}
+subject_window_counts <- do.call(
+rbind,
+lapply(1:9, process_subject)
+)
+subject_window_counts
+sum(subject_window_counts$windows)
+make_features <- function(dat_interp, subject_num) {
+output <- list()
+k <- 1
+for (r in unique(dat_interp$run_id)) {
+run <- dat_interp[dat_interp$run_id == r, ]
+n_windows <- floor(nrow(run) / 200)
+if (n_windows == 0) next
+activity <- run$activity_id[1]
+for (w in seq_len(n_windows)) {
+idx_start <- (w - 1) * 200 + 1
+idx_end   <- w * 200
+win <- run[idx_start:idx_end, sensor_cols]
+means <- sapply(win, mean)
+sds   <- sapply(win, sd)
+features <- c(means, sds)
+names(features) <- c(
+paste0(sensor_cols, "_mean"),
+paste0(sensor_cols, "_sd")
+)
+output[[k]] <- data.frame(
+subject = subject_num,
+activity_id = activity,
+as.list(features),
+check.names = FALSE
+)
+k <- k + 1
+}
+}
+do.call(rbind, output)
+}
+prepare_subject <- function(subject_num) {
+file_name <- sprintf("subject10%d.dat", subject_num)
+raw <- read.table(
+file.path(protocol_path, file_name),
+header = FALSE,
+na.strings = "NaN"
+)
+dat <- raw[, xmech_cols]
+names(dat) <- names(xmech_cols)
+dat <- dat[
+dat$activity_id %in% valid_activities,
+]
+dat$new_run <- c(
+TRUE,
+diff(dat$activity_id) != 0 |
+diff(dat$timestamp) > 0.02
+)
+dat$run_id <- cumsum(dat$new_run)
+dat_interp <- do.call(
+rbind,
+lapply(split(dat, dat$run_id), interpolate_run)
+)
+rownames(dat_interp) <- NULL
+dat_interp
+}
+all_features <- do.call(
+rbind,
+lapply(1:9, function(s) {
+cat("Processing Subject", s, "\n")
+dat_s <- prepare_subject(s)
+make_features(dat_s, s)
+})
+)
+dim(all_features)
+table(all_features$subject)
+names(all_features)
+write.csv(
+all_features,
+"~/Downloads/XMECH_9658_window_features.csv",
+row.names = FALSE
+)
+saveRDS(
+all_features,
+"~/Downloads/XMECH_9658_window_features.rds"
+)
+if (!requireNamespace("randomForest", quietly = TRUE)) {
+install.packages("randomForest")
+}
+library(randomForest)
+xmech8 <- all_features[all_features$subject %in% 1:8, ]
+xmech8$activity_id <- factor(xmech8$activity_id)
+dim(xmech8)
+feature_names <- setdiff(
+names(xmech8),
+c("subject", "activity_id")
+)
+length(feature_names)
+calculate_metrics <- function(actual, predicted) {
+actual <- factor(actual)
+predicted <- factor(predicted, levels = levels(actual))
+cm <- table(actual, predicted)
+accuracy <- sum(diag(cm)) / sum(cm)
+recall <- diag(cm) / rowSums(cm)
+precision <- diag(cm) / colSums(cm)
+f1 <- 2 * precision * recall / (precision + recall)
+f1[is.na(f1)] <- 0
+recall[is.na(recall)] <- 0
+macro_f1 <- mean(f1)
+balanced_accuracy <- mean(recall)
+c(
+accuracy = accuracy,
+macro_f1 = macro_f1,
+balanced_accuracy = balanced_accuracy
+)
+}
+set.seed(123)
+baseline_results <- list()
+for (test_subject in 1:8) {
+cat("Testing Subject", test_subject, "\n")
+train <- xmech8[xmech8$subject != test_subject, ]
+test  <- xmech8[xmech8$subject == test_subject, ]
+rf <- randomForest(
+x = train[, feature_names],
+y = train$activity_id,
+ntree = 500,
+mtry = 5
+)
+pred <- predict(
+rf,
+newdata = test[, feature_names]
+)
+metrics <- calculate_metrics(
+test$activity_id,
+pred
+)
+baseline_results[[test_subject]] <- data.frame(
+subject = test_subject,
+accuracy = metrics["accuracy"],
+macro_f1 = metrics["macro_f1"],
+balanced_accuracy = metrics["balanced_accuracy"]
+)
+}
+baseline_results <- do.call(rbind, baseline_results)
+rownames(baseline_results) <- NULL
+baseline_results
+colMeans(baseline_results[, 2:4]) * 100
+apply(
+baseline_results[, 2:4],
+2,
+sd
+) * 100
+temperature_features <- c(
+"hand_temp_mean",
+"hand_temp_sd",
+"chest_temp_mean",
+"chest_temp_sd",
+"ankle_temp_mean",
+"ankle_temp_sd"
+)
+no_temp_features <- setdiff(
+feature_names,
+temperature_features
+)
+length(no_temp_features)
+no_temp_features
+set.seed(123)
+no_temp_results <- list()
+for (test_subject in 1:8) {
+cat("Testing Subject", test_subject, "\n")
+train <- xmech8[xmech8$subject != test_subject, ]
+test  <- xmech8[xmech8$subject == test_subject, ]
+# Same deterministic seed for corresponding LOSO fold
+set.seed(1000 + test_subject)
+rf_no_temp <- randomForest(
+x = train[, no_temp_features],
+y = train$activity_id,
+ntree = 500,
+mtry = 5
+)
+pred <- predict(
+rf_no_temp,
+newdata = test[, no_temp_features]
+)
+metrics <- calculate_metrics(
+test$activity_id,
+pred
+)
+no_temp_results[[test_subject]] <- data.frame(
+subject = test_subject,
+accuracy = metrics["accuracy"],
+macro_f1 = metrics["macro_f1"],
+balanced_accuracy = metrics["balanced_accuracy"]
+)
+}
+no_temp_results <- do.call(rbind, no_temp_results)
+rownames(no_temp_results) <- NULL
+no_temp_results
+colMeans(no_temp_results[, 2:4]) * 100
+apply(
+no_temp_results[, 2:4],
+2,
+sd
+) * 100
+controlled_baseline <- list()
+for (test_subject in 1:8) {
+train <- xmech8[xmech8$subject != test_subject, ]
+test  <- xmech8[xmech8$subject == test_subject, ]
+set.seed(1000 + test_subject)
+rf_full <- randomForest(
+x = train[, feature_names],
+y = train$activity_id,
+ntree = 500,
+mtry = 5
+)
+pred <- predict(
+rf_full,
+newdata = test[, feature_names]
+)
+metrics <- calculate_metrics(
+test$activity_id,
+pred
+)
+controlled_baseline[[test_subject]] <- data.frame(
+subject = test_subject,
+accuracy = metrics["accuracy"],
+macro_f1 = metrics["macro_f1"],
+balanced_accuracy = metrics["balanced_accuracy"]
+)
+}
+controlled_baseline <- do.call(rbind, controlled_baseline)
+rownames(controlled_baseline) <- NULL
+comparison <- data.frame(
+subject = 1:8,
+full_accuracy =
+controlled_baseline$accuracy * 100,
+no_temp_accuracy =
+no_temp_results$accuracy * 100,
+difference =
+(no_temp_results$accuracy -
+controlled_baseline$accuracy) * 100
+)
+comparison
+cat("\nFULL 26-FEATURE MODEL\n")
+print(colMeans(controlled_baseline[, 2:4]) * 100)
+print(apply(controlled_baseline[, 2:4], 2, sd) * 100)
+cat("\nNO-TEMPERATURE 20-FEATURE MODEL\n")
+print(colMeans(no_temp_results[, 2:4]) * 100)
+print(apply(no_temp_results[, 2:4], 2, sd) * 100)
+cat("\nMEAN ACCURACY DIFFERENCE (NO TEMP - FULL)\n")
+print(mean(comparison$difference))
+cat("CONTROLLED FULL 26-FEATURE MODEL\n")
+print(colMeans(controlled_baseline[, 2:4]) * 100)
+print(apply(controlled_baseline[, 2:4], 2, sd) * 100)
+cat("\nCONTROLLED NO-TEMPERATURE 20-FEATURE MODEL\n")
+print(colMeans(no_temp_results[, 2:4]) * 100)
+print(apply(no_temp_results[, 2:4], 2, sd) * 100)
+cat("\nPER-SUBJECT ACCURACY COMPARISON\n")
+print(comparison)
